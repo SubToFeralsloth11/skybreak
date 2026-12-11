@@ -22,6 +22,7 @@ const HELP := [
 	["R", "Restart / respawn"],
 	["Esc", "Pause menu"],
 ]
+const TOUCH_HELP := "LEFT THUMB: put it down anywhere on the left half and push. Up = nose down, down = nose up, sideways = roll.\n\nTHROTTLE: slide the lever on the right edge. Above the orange line is afterburner.\n\nRIGHT HALF: drag on empty space to look around. GUN (hold), MSL, FLARE and TARGET sit by your right thumb in the F-16.\n\nTILT steering: the phone flies the plane from the way you held it when tilt started. CALIBRATE resets that. On iPhone, tap once when asked so the browser allows motion data."
 
 
 static func register() -> void:
@@ -65,7 +66,8 @@ static func _add(action: String, keys: Array, buttons: Array, axes: Array, mouse
 		m.axis = a[0]
 		m.axis_value = a[1]
 		InputMap.action_add_event(action, m)
-	for mb in mouse:
+	# Touch screens emulate mouse clicks: a tap must not fire the cannon.
+	for mb in ([] if Lite.touch else mouse):
 		var e2 := InputEventMouseButton.new()
 		e2.button_index = mb
 		InputMap.action_add_event(action, e2)

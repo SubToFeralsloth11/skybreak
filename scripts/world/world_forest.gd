@@ -85,9 +85,9 @@ func _flush(parent: Node3D) -> void:
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		mmi.position = Vector3.ZERO
-		mmi.visibility_range_end = VIS_RANGE
+		mmi.visibility_range_end = VIS_RANGE * (0.6 if Lite.on else 1.0)
 		mmi.visibility_range_end_margin = 800.0
-		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED if Lite.on else GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		parent.add_child(mmi)
 	_buckets.clear()
 

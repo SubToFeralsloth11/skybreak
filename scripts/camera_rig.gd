@@ -89,14 +89,18 @@ func _apply_mode() -> void:
 	Sfx.set_cockpit(inside)
 
 
+## Turns the look direction (mouse or touch drag), in radians.
+func look(rel: Vector2) -> void:
+	look_yaw -= rel.x
+	look_pitch -= rel.y
+	look_yaw = clampf(look_yaw, -2.9, 2.9) if mode == Mode.COCKPIT else wrapf(look_yaw, -PI, PI)
+	look_pitch = clampf(look_pitch, -1.1, 1.35)
+	_idle_look = 0.0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var mm := event as InputEventMouseMotion
-		look_yaw -= mm.relative.x * mouse_sensitivity
-		look_pitch -= mm.relative.y * mouse_sensitivity
-		look_yaw = clampf(look_yaw, -2.9, 2.9) if mode == Mode.COCKPIT else wrapf(look_yaw, -PI, PI)
-		look_pitch = clampf(look_pitch, -1.1, 1.35)
-		_idle_look = 0.0
+		look((event as InputEventMouseMotion).relative * mouse_sensitivity)
 	elif event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:

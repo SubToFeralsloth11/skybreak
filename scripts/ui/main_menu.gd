@@ -24,6 +24,7 @@ var _time_opt: OptionButton
 var _records: Label
 var _controls_panel: PanelContainer
 var _ac_info: Label
+var _quit_button: Button
 
 
 func _ready() -> void:
@@ -34,9 +35,21 @@ func _ready() -> void:
 	cfg.aircraft = GameMode.load_value("last_aircraft", "f16")
 
 	var panel := PanelContainer.new()
-	panel.position = Vector2(36, 36)
 	panel.custom_minimum_size = Vector2(500, 0)
-	add_child(panel)
+	if Lite.touch:
+		# Phones show a short logical screen: the menu scrolls under the thumb.
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.anchor_bottom = 1.0
+		scroll.offset_left = 24
+		scroll.offset_top = 12
+		scroll.offset_bottom = -12
+		scroll.offset_right = 24 + 560
+		add_child(scroll)
+		scroll.add_child(panel)
+	else:
+		panel.position = Vector2(36, 36)
+		add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
@@ -69,10 +82,11 @@ func _ready() -> void:
 	v.add_child(ah)
 	for id in AircraftSpec.TYPES:
 		var b := Button.new()
-		b.text = "F-16C Fighting Falcon" if id == "f16" else "Airliner (A320-class)"
+		b.text = {"f16": "F-16C Falcon", "airliner": "Airliner A320", "heli": "AH-6 Helicopter"}.get(id, id)
 		b.toggle_mode = true
 		b.button_group = ag
-		b.custom_minimum_size = Vector2(225, 40)
+		b.custom_minimum_size = Vector2(150, 40)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_aircraft.bind(id))
 		ah.add_child(b)
 		_ac_buttons[id] = b
@@ -107,6 +121,7 @@ func _ready() -> void:
 	cb.pressed.connect(func(): _controls_panel.visible = not _controls_panel.visible)
 	bh.add_child(cb)
 	var qb := Button.new()
+	_quit_button = qb
 	qb.text = "Quit"
 	qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	qb.pressed.connect(func(): quit_requested.emit())
@@ -137,7 +152,7 @@ func _ready() -> void:
 	var cv := VBoxContainer.new()
 	_controls_panel.add_child(cv)
 	cv.add_child(UiTheme.header("CONTROLS"))
-	cv.add_child(UiTheme.controls_grid())
+	cv.add_child(UiTheme.controls_help())
 	_controls_panel.visible = false
 	add_child(_controls_panel)
 
@@ -177,8 +192,15 @@ func _on_aircraft(id: String) -> void:
 	var s := AircraftSpec.get_spec(id)
 	if id == "f16":
 		_ac_info.text = "%s. 11.8 t, 129 kN with afterburner, Mach 2 class, 9 G, M61 cannon, 6 heat-seekers, flares." % s.role
+	elif id == "heli":
+		_ac_info.text = "%s. Throttle is the collective; the stick tilts the rotor to fly forward, back and sideways." % s.role
 	else:
 		_ac_info.text = "%s. 64 t, 2 x 120 kN turbofans, flight-envelope protection (P to disable at your own risk)." % s.role
+
+
+## Browser tabs can't be quit.
+func hide_quit() -> void:
+	_quit_button.visible = false
 
 
 func _build_location() -> void:

@@ -209,7 +209,8 @@ func build(parent: Node3D, material: Material, vis_end := 0.0, shadows := true) 
 		mi.visibility_range_end = vis_end
 		if vis_end > 0.0:
 			mi.visibility_range_end_margin = vis_end * 0.1
-			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			# Fading draws through the transparent pass; on the Compatibility renderer just pop.
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED if Lite.on else GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 	_chunks.clear()

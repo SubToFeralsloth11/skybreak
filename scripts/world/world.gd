@@ -124,7 +124,7 @@ func build(p_time_of_day: String) -> void:
 	city_node.name = "Cities"
 	add_child(city_node)
 	main.build(city_node, _building_mat)
-	detail.build(city_node, _building_mat, 4500.0)
+	detail.build(city_node, _building_mat, 2800.0 if Lite.on else 4500.0)
 
 	_step(0.86, "Planting forests")
 	await get_tree().process_frame
@@ -326,7 +326,7 @@ func _build_environment() -> void:
 	environment = Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.radiance_size = Sky.RADIANCE_SIZE_64 if Lite.on else Sky.RADIANCE_SIZE_256
 	_sky = WorldSky.new()
 	sky.sky_material = _sky.material
 	environment.sky = sky
@@ -345,7 +345,7 @@ func _build_environment() -> void:
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_aerial_perspective = 0.85
 	environment.fog_sky_affect = 0.0
-	environment.ssao_enabled = true
+	environment.ssao_enabled = not Lite.on
 	environment.ssao_radius = 2.0
 	environment.ssao_intensity = 1.4
 	environment.adjustment_enabled = true
@@ -366,6 +366,15 @@ func _build_environment() -> void:
 	sun.shadow_bias = 0.08
 	sun.shadow_normal_bias = 1.5
 	add_child(sun)
+
+
+## Browser/phone graphics: sun shadows only within `shadow_range` m (0 = off), optional glow.
+func set_lite_quality(shadow_range: float, glow: bool) -> void:
+	sun.shadow_enabled = shadow_range > 0.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = maxf(shadow_range, 1.0)
+	sun.directional_shadow_split_1 = 0.2
+	environment.glow_enabled = glow
 
 
 ## Switches sun, sky, fog, ambient and night lighting without rebuilding anything.

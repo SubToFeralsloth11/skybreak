@@ -15,6 +15,14 @@ var _loading_bar: ProgressBar
 var _loading_label: Label
 var _pause: Control
 var _demo: Aircraft
+var touch: TouchControls
+
+# Lite (browser/phone) rendering: 3D render height in pixels and the dynamic-resolution factor.
+var _render_height := 720.0
+var _dyn := 1.0
+var _frame_time := 0.0
+var _frame_count := 0
+var _fast_time := 0.0
 
 const LIGHT := {"dawn": 0.6, "noon": 1.0, "sunset": 0.55, "night": 0.14}
 
@@ -22,6 +30,15 @@ const LIGHT := {"dawn": 0.6, "noon": 1.0, "sunset": 0.55, "night": 0.14}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Controls.register()
+	if Lite.on:
+		Engine.max_physics_steps_per_frame = Lite.MAX_PHYSICS_STEPS
+		if Lite.touch:
+			# Lay the UI out for a short logical screen so text and buttons are thumb-sized on phones.
+			var root := get_tree().root
+			root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+			root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+			root.content_scale_size = Vector2i(Lite.TOUCH_UI_HEIGHT * 16 / 9, Lite.TOUCH_UI_HEIGHT)
+		get_tree().root.size_changed.connect(_apply_render_scale)
 	_ui = CanvasLayer.new()
 	_ui.layer = 10
 	add_child(_ui)
@@ -42,6 +59,8 @@ func _ready() -> void:
 	var tod: String = GameMode.load_value("time_of_day", "noon")
 	await world.build(tod)
 	Fx.light_level = LIGHT.get(tod, 1.0)
+	if Lite.on:
+		_apply_quality()
 
 	bullets = Bullets.new()
 	bullets.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -52,12 +71,18 @@ func _ready() -> void:
 	add_child(hud_layer)
 	hud = Hud.new()
 	hud_layer.add_child(hud)
+	if Lite.touch:
+		touch = TouchControls.new()
+		touch.visible = false
+		hud_layer.add_child(touch)
 
 	menu = MainMenu.new()
 	menu.world = world
 	_ui.add_child(menu)
 	menu.start_requested.connect(_start)
 	menu.quit_requested.connect(func(): get_tree().quit())
+	if OS.has_feature("web"):
+		menu.hide_quit()
 	_build_pause()
 	_loading.queue_free()
 	_show_menu()
@@ -106,6 +131,9 @@ func _show_menu() -> void:
 	hud.session = null
 	menu.visible = true
 	menu.refresh()
+	if touch != null:
+		touch.visible = false
+		touch.session = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_spawn_demo()
 
@@ -150,7 +178,60 @@ func _start(cfg: Dictionary) -> void:
 	session.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(session)
 	session.start(cfg, world, hud, camera)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if touch != null:
+		touch.session = session
+		touch.visible = true
+	_capture_mouse()
+
+
+## Desktop flies with a captured mouse; touch screens keep the pointer (touches emulate it for the UI).
+func _capture_mouse() -> void:
+	if not Lite.touch:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+# ------------------------------------------------------------------ lite graphics
+
+func _apply_quality() -> void:
+	var q: Array = Lite.QUALITY[Lite.quality()]
+	_render_height = float(q[1])
+	_dyn = 1.0
+	world.set_lite_quality(float(q[2]), bool(q[3]))
+	_apply_render_scale()
+
+
+## Renders 3D at a fixed pixel height (times the dynamic factor) however dense the screen is.
+func _apply_render_scale() -> void:
+	var vp := get_viewport()
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	var h := float(maxi(DisplayServer.window_get_size().y, 1))
+	vp.scaling_3d_scale = clampf(_render_height * _dyn / h, 0.2, 1.0)
+
+
+## Dynamic resolution: drop the 3D resolution while frames run under ~50 fps, creep back up after
+## ten seconds at a solid 60.
+func _process(delta: float) -> void:
+	if not Lite.on or world == null:
+		return
+	_frame_time += delta
+	_frame_count += 1
+	if _frame_time < 1.0:
+		return
+	var avg := _frame_time / _frame_count
+	_frame_time = 0.0
+	_frame_count = 0
+	if avg > 1.0 / 50.0 and _dyn > 0.55:
+		_dyn = maxf(_dyn * 0.85, 0.55)
+		_fast_time = 0.0
+		_apply_render_scale()
+	elif avg < 1.0 / 57.0:
+		_fast_time += 1.0
+		if _fast_time >= 10.0 and _dyn < 1.0:
+			_dyn = minf(_dyn / 0.85, 1.0)
+			_fast_time = 0.0
+			_apply_render_scale()
+	else:
+		_fast_time = 0.0
 
 
 # ------------------------------------------------------------------ pause
@@ -175,24 +256,51 @@ func _build_pause() -> void:
 	v.add_theme_constant_override("separation", 10)
 	h.add_child(v)
 	v.add_child(UiTheme.label("PAUSED", 40, Color.WHITE))
-	for item in [["Resume", _resume], ["Restart", _restart], ["Main menu", _show_menu], ["Quit", func(): get_tree().quit()]]:
-		var b := Button.new()
-		b.text = item[0]
-		b.custom_minimum_size = Vector2(0, 44)
-		b.pressed.connect(item[1])
-		v.add_child(b)
+	var items := [["Resume", _resume], ["Restart", _restart], ["Main menu", _show_menu]]
+	if not OS.has_feature("web"):
+		items.append(["Quit", func(): get_tree().quit()])
+	for item in items:
+		v.add_child(_pause_button(item[0], item[1]))
+	if Lite.on:
+		var gb := _pause_button("", Callable())
+		var gfx_text := func(): gb.text = "Graphics: " + Lite.QUALITY[Lite.quality()][0]
+		gfx_text.call()
+		gb.pressed.connect(func():
+			GameMode.save_value("lite_quality", (Lite.quality() + 1) % Lite.QUALITY.size())
+			_apply_quality()
+			gfx_text.call())
+		v.add_child(gb)
+	if touch != null:
+		var sb := _pause_button("", Callable())
+		var steer_text := func(): sb.text = "Steering: " + ("TILT" if touch.tilt_enabled else "THUMB STICK")
+		steer_text.call()
+		sb.pressed.connect(func():
+			touch.set_tilt(not touch.tilt_enabled)
+			steer_text.call())
+		v.add_child(sb)
 	var cv := VBoxContainer.new()
 	cv.add_child(UiTheme.header("CONTROLS"))
-	cv.add_child(UiTheme.controls_grid())
+	cv.add_child(UiTheme.controls_help())
 	h.add_child(cv)
 	_pause.visible = false
 	_ui.add_child(_pause)
 
 
+func _pause_button(text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 44)
+	if on_press.is_valid():
+		b.pressed.connect(on_press)
+	return b
+
+
 func _resume() -> void:
 	_pause.visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if touch != null:
+		touch.visible = true
+	_capture_mouse()
 
 
 func _restart() -> void:
@@ -213,6 +321,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_pause.visible = true
 			get_tree().paused = true
+			if touch != null:
+				touch.visible = false
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventMouseButton and event.pressed and not _pause.visible and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseButton and event.pressed and not _pause.visible and not Lite.touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

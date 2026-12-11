@@ -59,7 +59,13 @@ static func header(text: String) -> Label:
 	return l
 
 
-static func controls_grid() -> GridContainer:
+## Keyboard/mouse table, or the touch layout explained on touch screens.
+static func controls_help() -> Control:
+	if Lite.touch:
+		var l := label(Controls.TOUCH_HELP, 16)
+		l.custom_minimum_size = Vector2(440, 0)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		return l
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 28)
