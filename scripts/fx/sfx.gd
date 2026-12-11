@@ -39,8 +39,18 @@ static func set_cockpit(inside: bool) -> void:
 static func play(name: String, volume_db := 0.0, pitch := 1.0) -> AudioStreamPlayer:
 	if host == null or not streams.has(name):
 		return null
+	# A one-shot must finish (and free itself), so looping streams like "caution" play once here;
+	# otherwise the beep never ends and outlives the aircraft that triggered it.
+	var stream: AudioStream = streams[name]
+	if stream is AudioStreamWAV and (stream as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED:
+		var once_key := name + ":once"
+		if not streams.has(once_key):
+			var once := stream.duplicate() as AudioStreamWAV
+			once.loop_mode = AudioStreamWAV.LOOP_DISABLED
+			streams[once_key] = once
+		stream = streams[once_key]
 	var p := AudioStreamPlayer.new()
-	p.stream = streams[name]
+	p.stream = stream
 	p.volume_db = volume_db
 	p.pitch_scale = pitch
 	host.add_child(p)
