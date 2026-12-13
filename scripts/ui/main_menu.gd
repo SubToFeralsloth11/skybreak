@@ -28,7 +28,9 @@ var _quit_button: Button
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Offsets too: set_anchors_preset alone keeps the zero-size rect once inside the tree, which hides
+	# the anchored scroll menu on touch screens.
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiTheme.make()
 	var saved_time = GameMode.load_value("time_of_day", "noon")
 	cfg.time = saved_time
