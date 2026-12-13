@@ -28,7 +28,7 @@ var _popup: Array = [] # trick popups [text, color, t]
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
 
@@ -211,8 +211,13 @@ func _draw_flight(size: Vector2) -> void:
 	_draw_systems(size, col)
 	if fighter:
 		_draw_targeting(size, col, bore)
-	_draw_damage(Vector2(size.x - 130, size.y - 170))
-	_draw_radar(Vector2(size.x - 120, 130))
+	if Lite.touch:
+		# The touch buttons and throttle lever own the right edge; keep the scopes beside them.
+		_draw_damage(Vector2(size.x * 0.5 + 200, size.y - 170))
+		_draw_radar(Vector2(size.x - 210, 160))
+	else:
+		_draw_damage(Vector2(size.x - 130, size.y - 170))
+		_draw_radar(Vector2(size.x - 120, 130))
 	_draw_warnings(size)
 	if not fighter:
 		_draw_pfd(Vector2(24, size.y - 250))
@@ -325,8 +330,8 @@ func _draw_systems(size: Vector2, col: Color) -> void:
 func _draw_targeting(size: Vector2, col: Color, bore) -> void:
 	var pos := ac.global_position
 	# Weapons readout
-	var wx := size.x - 250.0
-	var wy := size.y - 230.0
+	var wx := size.x - 190.0 if Lite.touch else size.x - 250.0
+	var wy := 275.0 if Lite.touch else size.y - 230.0
 	_txt(Vector2(wx, wy), "GUN %d" % ac.gun_ammo, 16, col if ac.gun_ammo > 0 else RED)
 	_txt(Vector2(wx, wy + 20), "AIM-9 x%d" % ac.missiles_left, 16, col if ac.missiles_left > 0 else RED)
 	_txt(Vector2(wx, wy + 40), "FLR %d" % ac.flares_left, 16, col if ac.flares_left > 0 else RED)
